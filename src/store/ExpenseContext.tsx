@@ -23,7 +23,7 @@ import { INITIAL_STATE } from '../data/seedData';
 import { uid } from '../utils/format';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
-const STORAGE_KEY = 'daily_expense_tracker_v1';
+const STORAGE_KEY = 'tcash_data_v2';
 
 export type SyncStatus = 'local' | 'loading' | 'syncing' | 'synced' | 'error';
 
@@ -335,7 +335,7 @@ async function fetchCloudState(userId: string): Promise<AppState> {
     noteRes.error;
   if (anyErr) throw anyErr;
 
-  // Brand-new Supabase user -> seed starter data once
+  // Brand-new Supabase user -> initialize clean empty preferences row
   if (!prefsRes.data) {
     await seedCloudUser(userId, INITIAL_STATE);
     return INITIAL_STATE;

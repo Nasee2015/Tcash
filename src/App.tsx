@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Cloud, CloudOff, LogOut, RotateCcw, Wallet } from 'lucide-react';
+import { Cloud, CloudOff, LogOut, Wallet } from 'lucide-react';
 import { NavTab, TransactionType } from './types';
 import { ExpenseProvider, useExpense } from './store/ExpenseContext';
 import { isSupabaseConfigured } from './lib/supabase';
@@ -24,7 +24,6 @@ function AppShell() {
     syncStatus,
     syncError,
     signOut,
-    resetDemoData,
   } = useExpense();
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [addAccountOpen, setAddAccountOpen] = useState(false);
@@ -97,16 +96,6 @@ function AppShell() {
                       : 'Synced'}
               </span>
             )}
-
-            <button
-              type="button"
-              className="btn-icon-soft"
-              title="Reset sample data"
-              aria-label="Reset sample data"
-              onClick={resetDemoData}
-            >
-              <RotateCcw size={13} />
-            </button>
 
             {isSupabaseConfigured && user && (
               <button

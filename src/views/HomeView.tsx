@@ -131,7 +131,17 @@ export function HomeView({
       {/* Compact Account Rows */}
       {accountSummaries.length === 0 ? (
         <div className="glass-panel empty-state" style={{ marginBottom: 10 }}>
-          No accounts yet. Add your first account to begin.
+          <p style={{ margin: '0 0 10px' }}>
+            No accounts yet. Add your first bank or wallet account to start tracking.
+          </p>
+          <button
+            type="button"
+            className="btn-primary-glass"
+            onClick={onOpenAddAccount}
+          >
+            <Plus size={13} />
+            Add First Account
+          </button>
         </div>
       ) : (
         <div className="accounts-list">
