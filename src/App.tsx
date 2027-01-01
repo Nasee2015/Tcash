@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { RotateCcw, Wallet } from 'lucide-react';
+import { Cloud, CloudOff, LogOut, RotateCcw, Wallet } from 'lucide-react';
 import { NavTab, TransactionType } from './types';
 import { ExpenseProvider, useExpense } from './store/ExpenseContext';
+import { isSupabaseConfigured } from './lib/supabase';
+import { AuthView } from './components/AuthView';
 import { LiquidNav } from './components/LiquidNav';
 import { AddAccountModal } from './components/AddAccountModal';
 import { AddTransactionModal } from './components/AddTransactionModal';
@@ -15,7 +17,15 @@ import { RemindersView } from './views/RemindersView';
 import { NotesView } from './views/NotesView';
 
 function AppShell() {
-  const { state, resetDemoData } = useExpense();
+  const {
+    state,
+    user,
+    authLoading,
+    syncStatus,
+    syncError,
+    signOut,
+    resetDemoData,
+  } = useExpense();
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [addAccountOpen, setAddAccountOpen] = useState(false);
   const [txModalState, setTxModalState] = useState<{
@@ -23,11 +33,28 @@ function AppShell() {
     type: TransactionType;
   }>({ open: false, type: 'debit' });
 
+  if (isSupabaseConfigured && authLoading) {
+    return (
+      <div
+        className="app-shell"
+        style={{ display: 'grid', placeItems: 'center', padding: 20 }}
+      >
+        <div className="ambient-canvas" aria-hidden="true" />
+        <div className="glass-panel" style={{ padding: '18px 24px', fontSize: '0.86rem', fontWeight: 600 }}>
+          Connecting to Supabase...
+        </div>
+      </div>
+    );
+  }
+
+  if (isSupabaseConfigured && !user) {
+    return <AuthView />;
+  }
+
   const pendingReminders = state.reminders.filter((r) => !r.completed).length;
 
   return (
     <div className="app-shell">
-      {/* Ambient Light Pastel Canvas */}
       <div className="ambient-canvas" aria-hidden="true">
         <div className="ambient-orb orb-1" />
         <div className="ambient-orb orb-2" />
@@ -41,10 +68,36 @@ function AppShell() {
             <div className="brand-mark">
               <Wallet size={16} />
             </div>
-            <h1 className="brand-title">Expense Tracker</h1>
+            <h1 className="brand-title">Tcash</h1>
           </div>
 
           <div className="header-actions">
+            {isSupabaseConfigured && (
+              <span
+                className={`pill-tag ${
+                  syncStatus === 'error'
+                    ? 'debit'
+                    : syncStatus === 'synced'
+                      ? 'credit'
+                      : 'info'
+                }`}
+                title={syncError || user?.email || 'Supabase Cloud Sync'}
+              >
+                {syncStatus === 'error' ? (
+                  <CloudOff size={11} />
+                ) : (
+                  <Cloud size={11} />
+                )}
+                {syncStatus === 'syncing'
+                  ? 'Syncing'
+                  : syncStatus === 'loading'
+                    ? 'Loading'
+                    : syncStatus === 'error'
+                      ? 'Sync Err'
+                      : 'Synced'}
+              </span>
+            )}
+
             <button
               type="button"
               className="btn-icon-soft"
@@ -54,8 +107,35 @@ function AppShell() {
             >
               <RotateCcw size={13} />
             </button>
+
+            {isSupabaseConfigured && user && (
+              <button
+                type="button"
+                className="btn-icon-soft"
+                title={`Sign out (${user.email})`}
+                aria-label="Sign out"
+                onClick={signOut}
+              >
+                <LogOut size={13} />
+              </button>
+            )}
           </div>
         </header>
+
+        {syncError && (
+          <div
+            className="glass-card tint-rose"
+            style={{
+              padding: '8px 11px',
+              marginBottom: 10,
+              fontSize: '0.75rem',
+              fontWeight: 600,
+              color: 'var(--debit)',
+            }}
+          >
+            Supabase sync notice: {syncError}
+          </div>
+        )}
 
         {activeTab === 'home' && (
           <HomeView
