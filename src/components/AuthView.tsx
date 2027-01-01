@@ -9,6 +9,27 @@ export function AuthView() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+
+  const isUnconfirmedError =
+    error !== null && error.toLowerCase().includes('email not confirmed');
+
+  const handleResend = async () => {
+    if (!supabase || !email.trim()) return;
+    setResending(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const { error: resendErr } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+      });
+      if (resendErr) setError(resendErr.message);
+      else setMessage('Confirmation email resent! Check your inbox and spam folder.');
+    } finally {
+      setResending(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -177,9 +198,23 @@ export function AuthView() {
                 fontSize: '0.76rem',
                 fontWeight: 600,
                 color: 'var(--debit)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
               }}
             >
-              {error}
+              <span>{error}</span>
+              {isUnconfirmedError && (
+                <button
+                  type="button"
+                  disabled={resending}
+                  className="btn-glass"
+                  style={{ alignSelf: 'flex-start', padding: '4px 10px', fontSize: '0.72rem' }}
+                  onClick={handleResend}
+                >
+                  {resending ? 'Sending...' : 'Resend confirmation email'}
+                </button>
+              )}
             </div>
           )}
 
