@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Cloud, CloudOff, LogOut, Wallet } from 'lucide-react';
+import { Cloud, CloudOff, Wallet } from 'lucide-react';
 import { NavTab, TransactionType } from './types';
 import { ExpenseProvider, useExpense } from './store/ExpenseContext';
 import { isSupabaseConfigured } from './lib/supabase';
-import { AuthView } from './components/AuthView';
 import { LiquidNav } from './components/LiquidNav';
 import { AddAccountModal } from './components/AddAccountModal';
 import { AddTransactionModal } from './components/AddTransactionModal';
@@ -17,38 +16,13 @@ import { RemindersView } from './views/RemindersView';
 import { NotesView } from './views/NotesView';
 
 function AppShell() {
-  const {
-    state,
-    user,
-    authLoading,
-    syncStatus,
-    syncError,
-    signOut,
-  } = useExpense();
+  const { state, syncStatus, syncError } = useExpense();
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [addAccountOpen, setAddAccountOpen] = useState(false);
   const [txModalState, setTxModalState] = useState<{
     open: boolean;
     type: TransactionType;
   }>({ open: false, type: 'debit' });
-
-  if (isSupabaseConfigured && authLoading) {
-    return (
-      <div
-        className="app-shell"
-        style={{ display: 'grid', placeItems: 'center', padding: 20 }}
-      >
-        <div className="ambient-canvas" aria-hidden="true" />
-        <div className="glass-panel" style={{ padding: '18px 24px', fontSize: '0.86rem', fontWeight: 600 }}>
-          Connecting to Supabase...
-        </div>
-      </div>
-    );
-  }
-
-  if (isSupabaseConfigured && !user) {
-    return <AuthView />;
-  }
 
   const pendingReminders = state.reminders.filter((r) => !r.completed).length;
 
@@ -80,7 +54,7 @@ function AppShell() {
                       ? 'credit'
                       : 'info'
                 }`}
-                title={syncError || user?.email || 'Supabase Cloud Sync'}
+                title={syncError || 'Supabase Cloud Sync'}
               >
                 {syncStatus === 'error' ? (
                   <CloudOff size={11} />
@@ -95,18 +69,6 @@ function AppShell() {
                       ? 'Sync Err'
                       : 'Synced'}
               </span>
-            )}
-
-            {isSupabaseConfigured && user && (
-              <button
-                type="button"
-                className="btn-icon-soft"
-                title={`Sign out (${user.email})`}
-                aria-label="Sign out"
-                onClick={signOut}
-              >
-                <LogOut size={13} />
-              </button>
             )}
           </div>
         </header>

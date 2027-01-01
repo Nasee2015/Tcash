@@ -1,8 +1,8 @@
--- Tcash (Daily Expense Tracker) — Supabase Postgres Schema & RLS Policies
--- Paste and run this once in Supabase Dashboard -> SQL Editor -> New Query
+-- Tcash (Daily Expense Tracker) — Direct No-Login Supabase Schema
+-- Run this once in Supabase Dashboard -> SQL Editor -> New Query
 
 create table if not exists public.tcash_user_preferences (
-  user_id uuid primary key references auth.users(id) on delete cascade,
+  user_id uuid primary key,
   hide_numbers boolean not null default false,
   custom_expense_categories text[] not null default '{}',
   custom_income_categories text[] not null default '{}',
@@ -12,7 +12,7 @@ create table if not exists public.tcash_user_preferences (
 
 create table if not exists public.tcash_accounts (
   id text not null,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null,
   name text not null,
   subtitle text,
   type text not null,
@@ -25,7 +25,7 @@ create table if not exists public.tcash_accounts (
 
 create table if not exists public.tcash_transactions (
   id text not null,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null,
   account_id text not null,
   to_account_id text,
   type text not null check (type in ('credit', 'debit', 'transfer')),
@@ -39,7 +39,7 @@ create table if not exists public.tcash_transactions (
 
 create table if not exists public.tcash_budgets (
   id text not null,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null,
   category text not null,
   limit_amount numeric not null,
   period text not null check (period in ('monthly', 'weekly')),
@@ -50,7 +50,7 @@ create table if not exists public.tcash_budgets (
 
 create table if not exists public.tcash_savings_goals (
   id text not null,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null,
   title text not null,
   target_amount numeric not null,
   saved_amount numeric not null default 0,
@@ -62,7 +62,7 @@ create table if not exists public.tcash_savings_goals (
 
 create table if not exists public.tcash_debits (
   id text not null,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null,
   title text not null,
   party text not null,
   direction text not null check (direction in ('i_owe', 'owed_to_me', 'recurring_emi')),
@@ -77,7 +77,7 @@ create table if not exists public.tcash_debits (
 
 create table if not exists public.tcash_purchase_items (
   id text not null,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null,
   name text not null,
   priority text not null check (priority in ('need', 'want')),
   estimated_budget numeric not null default 0,
@@ -92,7 +92,7 @@ create table if not exists public.tcash_purchase_items (
 
 create table if not exists public.tcash_reminders (
   id text not null,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null,
   title text not null,
   amount numeric,
   due_date text not null,
@@ -104,7 +104,7 @@ create table if not exists public.tcash_reminders (
 
 create table if not exists public.tcash_notes (
   id text not null,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null,
   title text not null,
   content text not null default '',
   pinned boolean not null default false,
@@ -114,23 +114,11 @@ create table if not exists public.tcash_notes (
   primary key (user_id, id)
 );
 
--- Indexes for fast per-user queries
 create index if not exists idx_tcash_transactions_user_date on public.tcash_transactions(user_id, date desc);
 create index if not exists idx_tcash_debits_user on public.tcash_debits(user_id);
 create index if not exists idx_tcash_purchase_user on public.tcash_purchase_items(user_id);
 
--- Enable Row Level Security (RLS) on every table
-alter table public.tcash_user_preferences enable row level security;
-alter table public.tcash_accounts enable row level security;
-alter table public.tcash_transactions enable row level security;
-alter table public.tcash_budgets enable row level security;
-alter table public.tcash_savings_goals enable row level security;
-alter table public.tcash_debits enable row level security;
-alter table public.tcash_purchase_items enable row level security;
-alter table public.tcash_reminders enable row level security;
-alter table public.tcash_notes enable row level security;
-
--- Owner-only policies using (select auth.uid()) for optimal Postgres performance
+-- Drop auth.users FK constraints if tables were previously created with Auth
 do $$
 declare
   tbl text;
@@ -147,9 +135,46 @@ begin
     'tcash_notes'
   ]
   loop
+    execute format('alter table public.%I drop constraint if exists %I', tbl, tbl || '_user_id_fkey');
+  end loop;
+end $$;
+
+-- Grant direct workspace permissions to anon & authenticated roles
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on
+  public.tcash_user_preferences,
+  public.tcash_accounts,
+  public.tcash_transactions,
+  public.tcash_budgets,
+  public.tcash_savings_goals,
+  public.tcash_debits,
+  public.tcash_purchase_items,
+  public.tcash_reminders,
+  public.tcash_notes
+to anon, authenticated;
+
+-- Scope RLS cleanly to the single personal Tcash workspace ID
+do $$
+declare
+  tbl text;
+begin
+  foreach tbl in array array[
+    'tcash_user_preferences',
+    'tcash_accounts',
+    'tcash_transactions',
+    'tcash_budgets',
+    'tcash_savings_goals',
+    'tcash_debits',
+    'tcash_purchase_items',
+    'tcash_reminders',
+    'tcash_notes'
+  ]
+  loop
+    execute format('alter table public.%I enable row level security', tbl);
     execute format('drop policy if exists "owner_all_%I" on public.%I', tbl, tbl);
+    execute format('drop policy if exists "workspace_all_%I" on public.%I', tbl, tbl);
     execute format(
-      'create policy "owner_all_%I" on public.%I for all to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id)',
+      'create policy "workspace_all_%I" on public.%I for all to anon, authenticated using (user_id = ''00000000-0000-0000-0000-000000000001''::uuid) with check (user_id = ''00000000-0000-0000-0000-000000000001''::uuid)',
       tbl,
       tbl
     );

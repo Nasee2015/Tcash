@@ -4,10 +4,8 @@ import React, {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
-import type { User } from '@supabase/supabase-js';
 import {
   Account,
   AppState,
@@ -24,6 +22,7 @@ import { uid } from '../utils/format';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const STORAGE_KEY = 'tcash_data_v2';
+const WORKSPACE_USER_ID = '00000000-0000-0000-0000-000000000001';
 
 export type SyncStatus = 'local' | 'loading' | 'syncing' | 'synced' | 'error';
 
@@ -37,11 +36,8 @@ export interface AccountSummary {
 
 interface ExpenseContextValue {
   state: AppState;
-  user: User | null;
-  authLoading: boolean;
   syncStatus: SyncStatus;
   syncError: string | null;
-  signOut: () => Promise<void>;
   accountSummaries: AccountSummary[];
   selectedSummaries: AccountSummary[];
   totalSelectedBalance: number;
@@ -131,135 +127,17 @@ function loadLocalState(): AppState {
   }
 }
 
-async function seedCloudUser(userId: string, seed: AppState): Promise<void> {
+async function initCloudPreferences(userId: string, seed: AppState): Promise<void> {
   if (!supabase) return;
-
-  const ops = [
-    supabase.from('tcash_user_preferences').upsert({
-      user_id: userId,
-      hide_numbers: seed.hideNumbers,
-      custom_expense_categories: seed.customExpenseCategories,
-      custom_income_categories: seed.customIncomeCategories,
-      seeded: true,
-      updated_at: new Date().toISOString(),
-    }),
-    seed.accounts.length > 0
-      ? supabase.from('tcash_accounts').upsert(
-          seed.accounts.map((a) => ({
-            id: a.id,
-            user_id: userId,
-            name: a.name,
-            subtitle: a.subtitle ?? null,
-            type: a.type,
-            opening_balance: a.openingBalance,
-            selected: a.selected,
-            accent: a.accent,
-          }))
-        )
-      : Promise.resolve({ error: null }),
-    seed.transactions.length > 0
-      ? supabase.from('tcash_transactions').upsert(
-          seed.transactions.map((t) => ({
-            id: t.id,
-            user_id: userId,
-            account_id: t.accountId,
-            to_account_id: t.toAccountId ?? null,
-            type: t.type,
-            amount: t.amount,
-            category: t.category,
-            note: t.note,
-            date: t.date,
-          }))
-        )
-      : Promise.resolve({ error: null }),
-    seed.budgets.length > 0
-      ? supabase.from('tcash_budgets').upsert(
-          seed.budgets.map((b) => ({
-            id: b.id,
-            user_id: userId,
-            category: b.category,
-            limit_amount: b.limit,
-            period: b.period,
-            accent: b.accent,
-          }))
-        )
-      : Promise.resolve({ error: null }),
-    seed.savings.length > 0
-      ? supabase.from('tcash_savings_goals').upsert(
-          seed.savings.map((g) => ({
-            id: g.id,
-            user_id: userId,
-            title: g.title,
-            target_amount: g.targetAmount,
-            saved_amount: g.savedAmount,
-            target_date: g.targetDate,
-            accent: g.accent,
-          }))
-        )
-      : Promise.resolve({ error: null }),
-    seed.debits.length > 0
-      ? supabase.from('tcash_debits').upsert(
-          seed.debits.map((d) => ({
-            id: d.id,
-            user_id: userId,
-            title: d.title,
-            party: d.party,
-            direction: d.direction,
-            amount: d.amount,
-            paid_amount: d.paidAmount,
-            due_date: d.dueDate,
-            settled: d.settled,
-            account_id: d.accountId ?? null,
-          }))
-        )
-      : Promise.resolve({ error: null }),
-    seed.purchaseList.length > 0
-      ? supabase.from('tcash_purchase_items').upsert(
-          seed.purchaseList.map((p) => ({
-            id: p.id,
-            user_id: userId,
-            name: p.name,
-            priority: p.priority,
-            estimated_budget: p.estimatedBudget,
-            in_cart: p.inCart,
-            purchased: Boolean(p.purchased),
-            actual_spent: p.actualSpent ?? null,
-            purchased_at: p.purchasedAt ?? null,
-            account_id: p.accountId ?? null,
-          }))
-        )
-      : Promise.resolve({ error: null }),
-    seed.reminders.length > 0
-      ? supabase.from('tcash_reminders').upsert(
-          seed.reminders.map((r) => ({
-            id: r.id,
-            user_id: userId,
-            title: r.title,
-            amount: r.amount ?? null,
-            due_date: r.dueDate,
-            frequency: r.frequency,
-            completed: r.completed,
-          }))
-        )
-      : Promise.resolve({ error: null }),
-    seed.notes.length > 0
-      ? supabase.from('tcash_notes').upsert(
-          seed.notes.map((n) => ({
-            id: n.id,
-            user_id: userId,
-            title: n.title,
-            content: n.content,
-            pinned: n.pinned,
-            tint: n.tint,
-            updated_at: n.updatedAt,
-          }))
-        )
-      : Promise.resolve({ error: null }),
-  ];
-
-  const results = await Promise.all(ops);
-  const firstErr = results.find((r) => r.error)?.error;
-  if (firstErr) throw firstErr;
+  const { error } = await supabase.from('tcash_user_preferences').upsert({
+    user_id: userId,
+    hide_numbers: seed.hideNumbers,
+    custom_expense_categories: seed.customExpenseCategories,
+    custom_income_categories: seed.customIncomeCategories,
+    seeded: true,
+    updated_at: new Date().toISOString(),
+  });
+  if (error) throw error;
 }
 
 async function fetchCloudState(userId: string): Promise<AppState> {
@@ -335,9 +213,8 @@ async function fetchCloudState(userId: string): Promise<AppState> {
     noteRes.error;
   if (anyErr) throw anyErr;
 
-  // Brand-new Supabase user -> initialize clean empty preferences row
   if (!prefsRes.data) {
-    await seedCloudUser(userId, INITIAL_STATE);
+    await initCloudPreferences(userId, INITIAL_STATE);
     return INITIAL_STATE;
   }
 
@@ -422,51 +299,23 @@ async function fetchCloudState(userId: string): Promise<AppState> {
 
 export function ExpenseProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState>(loadLocalState);
-  const [user, setUser] = useState<User | null>(null);
-  const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(
     isSupabaseConfigured ? 'loading' : 'local'
   );
   const [syncError, setSyncError] = useState<string | null>(null);
 
-  const userRef = useRef<User | null>(null);
-  userRef.current = user;
-
-  // Listen to Supabase Auth session
+  // Load workspace directly from Supabase (no login required)
   useEffect(() => {
     if (!supabase) {
-      setAuthLoading(false);
       setSyncStatus('local');
       return;
     }
 
-    let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      setUser(data.session?.user ?? null);
-      setAuthLoading(false);
-    });
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!active) return;
-      setUser(session?.user ?? null);
-      setAuthLoading(false);
-    });
-
-    return () => {
-      active = false;
-      sub.subscription.unsubscribe();
-    };
-  }, []);
-
-  // Load user's Supabase data on sign-in
-  useEffect(() => {
-    if (!supabase || !user) return;
     let cancelled = false;
     setSyncStatus('loading');
     setSyncError(null);
 
-    fetchCloudState(user.id)
+    fetchCloudState(WORKSPACE_USER_ID)
       .then((cloudState) => {
         if (cancelled) return;
         setState(cloudState);
@@ -474,7 +323,12 @@ export function ExpenseProvider({ children }: { children: React.ReactNode }) {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const msg = err instanceof Error ? err.message : 'Failed to load Supabase data';
+        const msg =
+          err instanceof Error
+            ? err.message
+            : typeof err === 'object' && err !== null && 'message' in err
+              ? String((err as { message: unknown }).message)
+              : 'Failed to load Supabase data';
         setSyncError(msg);
         setSyncStatus('error');
       });
@@ -482,9 +336,9 @@ export function ExpenseProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, []);
 
-  // Mirror to localStorage for fast startup / offline mode
+  // Mirror to localStorage for instant startup & offline fallback
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -495,11 +349,10 @@ export function ExpenseProvider({ children }: { children: React.ReactNode }) {
 
   const runCloudOp = useCallback(
     (fn: (userId: string) => Promise<{ error: { message: string } | null }>) => {
-      const uidVal = userRef.current?.id;
-      if (!supabase || !uidVal) return;
+      if (!supabase) return;
       setSyncStatus('syncing');
       setSyncError(null);
-      fn(uidVal)
+      fn(WORKSPACE_USER_ID)
         .then(({ error }) => {
           if (error) {
             setSyncError(error.message);
@@ -515,13 +368,6 @@ export function ExpenseProvider({ children }: { children: React.ReactNode }) {
     },
     []
   );
-
-  const signOut = useCallback(async () => {
-    if (!supabase) return;
-    await supabase.auth.signOut();
-    setUser(null);
-    setState(INITIAL_STATE);
-  }, []);
 
   const accountSummaries = useMemo<AccountSummary[]>(() => {
     return state.accounts.map((account) => {
@@ -585,11 +431,8 @@ export function ExpenseProvider({ children }: { children: React.ReactNode }) {
 
   const value: ExpenseContextValue = {
     state,
-    user,
-    authLoading,
     syncStatus,
     syncError,
-    signOut,
     accountSummaries,
     selectedSummaries,
     totalSelectedBalance,
@@ -1328,7 +1171,7 @@ export function ExpenseProvider({ children }: { children: React.ReactNode }) {
         await Promise.all(
           tables.map((t) => supabase!.from(t).delete().eq('user_id', userId))
         );
-        await seedCloudUser(userId, INITIAL_STATE);
+        await initCloudPreferences(userId, INITIAL_STATE);
         return { error: null };
       });
     },
